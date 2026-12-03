@@ -24,6 +24,7 @@ import {
   PlayerAccountState,
   TeamSizeId,
 } from '../shared/lobbyTypes';
+import nawasenaMapPreview from '../assets/images/last_stand_hero_1796305112218.jpg';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -644,6 +645,8 @@ interface ModeAndMapModalProps {
 export function ModeAndMapModal({ isOpen, party, isLeader, onClose, onUpdateMode }: ModeAndMapModalProps) {
   if (!isOpen) return null;
 
+  const mainMap = LOBBY_MAPS[0];
+
   return (
     <div
       role="dialog"
@@ -652,7 +655,7 @@ export function ModeAndMapModal({ isOpen, party, isLeader, onClose, onUpdateMode
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 pointer-events-auto"
     >
       <div className="w-full max-w-2xl max-h-[90vh] bg-[#0F1722] border border-slate-700 rounded-xl shadow-2xl overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between px-5 py-3.5 bg-[#0B1117] border-b border-slate-800">
+        <div className="flex items-center justify-between px-5 py-3 bg-[#0B1117] border-b border-slate-800">
           <div className="flex items-center gap-2">
             <MapIcon className="w-5 h-5 text-amber-400" />
             <h2 className="font-display text-lg font-bold text-slate-100">Mode, Queue &amp; Map Selection</h2>
@@ -667,10 +670,10 @@ export function ModeAndMapModal({ isOpen, party, isLeader, onClose, onUpdateMode
           </button>
         </div>
 
-        <div className="p-5 space-y-5 overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
           {!isLeader && (
             <div className="px-3 py-2 rounded bg-amber-950/50 border border-amber-500/40 text-xs text-amber-200">
-              Only the Party Leader can change mode or map settings.
+              Only the Party Leader can change mode or queue settings.
             </div>
           )}
 
@@ -684,7 +687,7 @@ export function ModeAndMapModal({ isOpen, party, isLeader, onClose, onUpdateMode
                   type="button"
                   disabled={!isLeader}
                   onClick={() => onUpdateMode({ mode: gm.id })}
-                  className={`p-3 rounded-lg border text-left cursor-pointer disabled:opacity-60 ${
+                  className={`p-2.5 sm:p-3 rounded-lg border text-left cursor-pointer disabled:opacity-60 ${
                     party.mode === gm.id
                       ? 'bg-amber-500/15 border-amber-400 text-slate-50'
                       : 'bg-[#141E2E] border-slate-800 text-slate-300 hover:border-slate-600'
@@ -698,9 +701,9 @@ export function ModeAndMapModal({ isOpen, party, isLeader, onClose, onUpdateMode
           </div>
 
           {/* Team Size & Queue */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <div className="text-xs font-semibold text-slate-400 mb-2">TEAM SIZE</div>
+              <div className="text-xs font-semibold text-slate-400 mb-1.5">TEAM SIZE</div>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['solo', 'duo', 'squad'] as const).map((ts) => (
                   <button
@@ -721,7 +724,7 @@ export function ModeAndMapModal({ isOpen, party, isLeader, onClose, onUpdateMode
             </div>
 
             <div>
-              <div className="text-xs font-semibold text-slate-400 mb-2">QUEUE TYPE</div>
+              <div className="text-xs font-semibold text-slate-400 mb-1.5">QUEUE TYPE</div>
               <div className="grid grid-cols-2 gap-1.5">
                 {(['ranked', 'casual'] as const).map((qt) => (
                   <button
@@ -742,35 +745,61 @@ export function ModeAndMapModal({ isOpen, party, isLeader, onClose, onUpdateMode
             </div>
           </div>
 
-          {/* 3D Map Selection */}
-          <div>
-            <div className="text-xs font-semibold text-slate-400 mb-2">3D DROP MAP</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {LOBBY_MAPS.map((mp) => (
-                <button
-                  key={mp.id}
-                  type="button"
-                  disabled={!isLeader}
-                  onClick={() => onUpdateMode({ mapId: mp.id })}
-                  className={`p-3 rounded-lg border text-left cursor-pointer ${
-                    party.mapId === mp.id
-                      ? 'bg-sky-500/15 border-sky-400 text-slate-50'
-                      : 'bg-[#141E2E] border-slate-800 text-slate-300 hover:border-slate-600'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-display text-sm font-bold">{mp.name}</span>
-                    <span className="text-[10px] font-mono text-sky-300">{mp.sizeLabel}</span>
+          {/* Single Centered 3D Open World Map Card */}
+          <div className="mx-auto w-full">
+            <div className="text-xs font-semibold text-slate-400 mb-2 text-center sm:text-left">
+              3D BATTLEGROUND MAP
+            </div>
+            <div className="w-full rounded-xl border border-sky-400/75 bg-[#141E2E] overflow-hidden shadow-lg flex flex-col sm:flex-row">
+              <div className="relative w-full sm:w-52 h-32 sm:h-auto shrink-0 bg-[#0B1117]">
+                <img
+                  src={nawasenaMapPreview}
+                  alt="Pulau Nawasena 3D Map Preview"
+                  className="w-full h-full object-cover"
+                />
+                <div
+                  className="absolute inset-0"
+                  style={{ background: 'linear-gradient(180deg, rgba(11,17,23,0.12) 0%, rgba(11,17,23,0.72) 100%)' }}
+                />
+                <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[10px] font-mono text-sky-200">
+                  <span className="font-bold uppercase tracking-wider text-amber-300">{mainMap.worldType}</span>
+                  <span>{mainMap.sizeLabel}</span>
+                </div>
+              </div>
+
+              <div className="flex-1 p-3.5 flex flex-col justify-between gap-2 text-left">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-display text-base font-extrabold text-white tracking-wide uppercase">
+                      {mainMap.name}
+                    </span>
+                    <span className="text-[11px] font-mono font-semibold text-sky-300">
+                      {mainMap.sizeLabel}
+                    </span>
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">{mp.subtitle}</div>
-                </button>
-              ))}
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-mono text-amber-300">
+                    <span>{mainMap.worldType}</span>
+                    <span className="text-slate-600">•</span>
+                    <span>{mainMap.locationsCountLabel}</span>
+                    <span className="text-slate-600">•</span>
+                    <span className="text-emerald-300">All Regions Connected</span>
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-slate-300">
+                    {mainMap.subtitle}
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              if (isLeader && party.mapId !== 'pulau_nawasena') {
+                onUpdateMode({ mapId: 'pulau_nawasena' });
+              }
+              onClose();
+            }}
             className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold text-sm cursor-pointer"
           >
             Confirm Selection

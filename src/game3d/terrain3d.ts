@@ -3,6 +3,9 @@ export {
   buildIslandWorld3D,
   groundHeightAt,
   walkableHeightAt,
+  getTerrainNormalAt,
+  getTerrainSlope,
+  getTunnelAt,
   WATER_LEVEL_Y,
   NAWASENA_LOCATIONS,
 } from './nawasenaWorld3d';

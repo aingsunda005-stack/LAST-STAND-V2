@@ -13,7 +13,15 @@ import {
   HumanoidRig3D,
 } from '../game3d/character3d';
 import { animatePetRig3D, createPetRig3D, PetRig3D } from '../game3d/pet3d';
-import { buildIslandWorld3D, groundHeightAt, walkableHeightAt, WATER_LEVEL_Y, World3DContext } from '../game3d/terrain3d';
+import {
+  buildIslandWorld3D,
+  getTerrainNormalAt,
+  getTunnelAt,
+  groundHeightAt,
+  walkableHeightAt,
+  WATER_LEVEL_Y,
+  World3DContext,
+} from '../game3d/terrain3d';
 import { LocalTpsInput, TpsSimulationController } from '../game3d/tpsController';
 import {
   CharacterCustomization,
@@ -49,8 +57,25 @@ const _camCurrentLook = new THREE.Vector3(260, 4, 315);
 const _tracerMid = new THREE.Vector3();
 const _tracerDir = new THREE.Vector3();
 const _upVec = new THREE.Vector3(0, 1, 0);
+const _vehUp = new THREE.Vector3();
+const _vehFwd = new THREE.Vector3();
+const _vehRight = new THREE.Vector3();
+const _vehOrthoFwd = new THREE.Vector3();
+const _vehMat4 = new THREE.Matrix4();
+const _vehTargetQuat = new THREE.Quaternion();
+
+const _skyDay = new THREE.Color(0x7cb3d8);
+const _skySunset = new THREE.Color(0xd97757);
+const _skyNight = new THREE.Color(0x132038);
+const _skyRain = new THREE.Color(0x4b5c6e);
+const _curSky = new THREE.Color();
+const _sunDay = new THREE.Color(0xfff1d6);
+const _sunSunset = new THREE.Color(0xff9e64);
+const _sunNight = new THREE.Color(0x6e95d6);
+const _curSun = new THREE.Color();
 
 const TRACER_POOL_SIZE = 32;
+const RAIN_DROP_COUNT = 900;
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -150,6 +175,27 @@ export function BattleRoyale3DCanvas({
     // Build full 3D Island World
     const worldCtx: World3DContext = buildIslandWorld3D(mapEngineRef.current, renderer);
     scene.add(worldCtx.worldGroup);
+
+    // Dynamic 3D Rain Particle System (around camera, hidden on Low graphics preset)
+    const rainPositions = new Float32Array(RAIN_DROP_COUNT * 3);
+    for (let i = 0; i < RAIN_DROP_COUNT; i++) {
+      rainPositions[i * 3] = (((i * 73) % 1000) / 1000 - 0.5) * 90;
+      rainPositions[i * 3 + 1] = ((i * 137) % 1000) / 1000 * 44;
+      rainPositions[i * 3 + 2] = (((i * 199) % 1000) / 1000 - 0.5) * 90;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+    const rainMat = new THREE.PointsMaterial({
+      color: 0xcbe7ff,
+      size: 0.34,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const rainPoints = new THREE.Points(rainGeo, rainMat);
+    rainPoints.visible = false;
+    rainPoints.frustumCulled = false;
+    scene.add(rainPoints);
 
     // 3D Transport Airplane
     const airplane3D = buildAirplane3D();
@@ -467,8 +513,12 @@ export function BattleRoyale3DCanvas({
         }
       }
 
-      // Animate water ripple, drifting clouds, and comms tower beacons
+      // Animate water ripple, waterfall rush & mist, drifting clouds, and comms beacons
       worldCtx.waterMesh.position.y = WATER_LEVEL_Y + Math.sin(now * 0.0014) * 0.16;
+      worldCtx.waterfallTex.offset.y -= dt * 1.45;
+      worldCtx.waterfallMist.children.forEach((puff, idx) => {
+        puff.position.y = WATER_LEVEL_Y + 1.6 + ((idx % 3) * 1.2) + Math.sin(now * 0.003 + idx) * 0.7;
+      });
       worldCtx.cloudGroup.children.forEach((c, idx) => {
         c.position.x += dt * (2.6 + (idx % 4) * 0.8);
         if (c.position.x > 4400) c.position.x = -400;
@@ -486,6 +536,54 @@ export function BattleRoyale3DCanvas({
 
       const camFocusX = modeRef.current === 'map-explorer' ? mapEng.playerPos.x : activeActor?.position.x ?? MAP_SIZE_METERS * 0.5;
       const camFocusZ = modeRef.current === 'map-explorer' ? mapEng.playerPos.z : activeActor?.position.y ?? MAP_SIZE_METERS * 0.5;
+      const focusGroundY = walkableHeightAt(camFocusX, camFocusZ, tps.playerElevation);
+
+      // Dynamic Day/Night Cycle + Tropical Rain & Mountain Mist Atmosphere
+      // Starts in crisp bright daylight and glides gradually through sunset -> tactical night -> dawn
+      const cycleSec = (now * 0.001 + 32) % 180;
+      const dayPhase = cycleSec / 180; // 0..1
+      const sunAngle = dayPhase * Math.PI * 2;
+      const dayElevation = Math.sin(sunAngle); // +1 noon, 0 horizon, -1 midnight
+      const daylight = THREE.MathUtils.clamp((dayElevation + 0.25) / 1.25, 0, 1);
+      const sunsetFactor = THREE.MathUtils.clamp(1 - Math.abs(dayElevation) * 3.4, 0, 1);
+
+      // Periodic rain shower window around afternoon/evening transition
+      const rainRaw = Math.sin(dayPhase * Math.PI * 2 - 2.3);
+      const rainIntensity = gfx.quality === 'Low' ? 0 : THREE.MathUtils.clamp((rainRaw - 0.58) / 0.35, 0, 1);
+
+      _curSky.copy(_skyNight).lerp(_skyDay, daylight).lerp(_skySunset, sunsetFactor * 0.55).lerp(_skyRain, rainIntensity * 0.68);
+      if (scene.background instanceof THREE.Color) {
+        scene.background.copy(_curSky);
+      }
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.copy(_curSky);
+        const mountainMistBoost = focusGroundY > 38 ? THREE.MathUtils.clamp((focusGroundY - 38) / 90, 0, 0.00032) : 0;
+        const rainFogBoost = rainIntensity * 0.00055;
+        scene.fog.density = 0.00048 + mountainMistBoost + rainFogBoost;
+      }
+
+      _curSun.copy(_sunNight).lerp(_sunDay, daylight).lerp(_sunSunset, sunsetFactor * 0.65);
+      sunLight.color.copy(_curSun);
+      sunLight.intensity = THREE.MathUtils.lerp(0.55, 2.05, daylight) * (1 - rainIntensity * 0.38);
+      hemiLight.intensity = THREE.MathUtils.lerp(0.42, 0.78, daylight);
+      worldCtx.cloudMat.color.copy(_curSky).lerp(_sunDay, 0.55);
+      worldCtx.terrainMat.roughness = THREE.MathUtils.lerp(0.9, 0.58, rainIntensity);
+      worldCtx.puddleMat.opacity = THREE.MathUtils.lerp(0.45, 0.85, rainIntensity);
+
+      if (rainIntensity > 0.04) {
+        rainPoints.visible = true;
+        rainMat.opacity = rainIntensity * 0.62;
+        rainPoints.position.set(camFocusX, focusGroundY, camFocusZ);
+        const rAttr = rainGeo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < RAIN_DROP_COUNT; i++) {
+          let ry = rAttr.getY(i) - dt * (36 + (i % 7) * 2.5);
+          if (ry < -4) ry = 40;
+          rAttr.setY(i, ry);
+        }
+        rAttr.needsUpdate = true;
+      } else {
+        rainPoints.visible = false;
+      }
 
       // Chunk & Occlusion Streaming
       worldCtx.updateWorldStreaming(camFocusX, camFocusZ, camera, gfx);
@@ -521,16 +619,34 @@ export function BattleRoyale3DCanvas({
         }
       }
 
-      // Update 3D Vehicles (cull distant vehicles for performance)
+      // Update 3D Vehicles with genuine terrain slope pitch/roll alignment & tunnel support
       for (const v of tps.vehicles) {
         const vm = vehicleMeshes.get(v.id);
         if (!vm) continue;
         const dSq = (v.x - camFocusX) ** 2 + (v.z - camFocusZ) ** 2;
         vm.group.visible = !gfx.occlusionCulling || dSq <= cullDist * cullDist;
         if (!vm.group.visible) continue;
-        const vy = walkableHeightAt(v.x, v.z);
+
+        const isActive = v.id === tps.activeVehicleId;
+        const refElev = isActive ? tps.playerElevation : undefined;
+        const vy = walkableHeightAt(v.x, v.z, refElev);
         vm.group.position.set(v.x, vy, v.z);
-        vm.group.rotation.y = v.heading;
+
+        const inTun = Boolean(getTunnelAt(v.x, v.z));
+        const onBridge = !inTun && vy > groundHeightAt(v.x, v.z) + 0.5;
+        if (inTun || onBridge) {
+          _vehUp.set(0, 1, 0);
+        } else {
+          const n = getTerrainNormalAt(v.x, v.z, 2.4);
+          _vehUp.set(n.x, n.y, n.z).normalize();
+        }
+        _vehFwd.set(Math.sin(v.heading), 0, Math.cos(v.heading));
+        _vehRight.crossVectors(_vehUp, _vehFwd).normalize();
+        _vehOrthoFwd.crossVectors(_vehRight, _vehUp).normalize();
+        _vehMat4.makeBasis(_vehRight, _vehUp, _vehOrthoFwd);
+        _vehTargetQuat.setFromRotationMatrix(_vehMat4);
+        vm.group.quaternion.slerp(_vehTargetQuat, Math.min(1, dt * 12));
+
         for (const w of vm.wheels) {
           w.rotation.x = v.wheelSpin;
         }
@@ -890,6 +1006,8 @@ export function BattleRoyale3DCanvas({
       tracerGeo.dispose();
       tracerPlayerMat.dispose();
       tracerBotMat.dispose();
+      rainGeo.dispose();
+      rainMat.dispose();
       worldCtx.disposables.forEach((d) => d.dispose());
       envTex.dispose();
       renderer.dispose();

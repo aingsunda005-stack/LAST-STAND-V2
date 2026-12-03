@@ -5,11 +5,14 @@ import {
   clamp,
   getChunkKey,
   getLocationAt,
+  getNearestRoadInfo,
+  getTunnelAt,
   MAP_SIZE_METERS,
   NAWASENA_LOCATIONS,
   NAWASENA_ROADS,
   NawasenaLocation,
   RegionType,
+  SWAMP_SPEC,
   Vec2,
   walkableHeightAt,
 } from './nawasenaConfig';
@@ -508,28 +511,40 @@ export class MapLocationEngine {
     addBld('er_cabin', 'Asrama Peneliti', 'Rumah Besar', 'echo_ridge', 3285, 1445, 24, 18, 2);
     addBld('er_tower', 'Menara Antena Echo', 'Menara Komunikasi', 'echo_ridge', 3435, 1365, 16, 16);
 
-    // Procedural Island Trees (Shadow Forest, Valley, Coast Palms, Alpine Pines)
-    // Placed safely outside building pads & roads so exploration stays clean
-    const totalTrees = 480;
+    // Procedural Island Trees (Shadow Forest, Valley, Coast Palms, Alpine Pines, Riverside)
+    // Placed safely outside building pads, roads, tunnels, and deep waterways
+    const totalTrees = 560;
     for (let i = 0; i < totalTrees; i++) {
       let tx = 350 + rng() * 3300;
       let tz = 350 + rng() * 3300;
-      // Bias extra clusters into Shadow Forest & Crystal Lake woods
-      if (i < 170) {
+      // Bias extra clusters into Shadow Forest, Crystal Lake woods, and Echo foothills
+      if (i < 190) {
         const a = rng() * Math.PI * 2;
-        const d = 55 + rng() * 320;
+        const d = 55 + rng() * 360;
         tx = 2850 + Math.cos(a) * d;
         tz = 1080 + Math.sin(a) * d;
-      } else if (i < 240) {
+      } else if (i < 265) {
         const a = rng() * Math.PI * 2;
-        const d = 265 + rng() * 140;
+        const d = 265 + rng() * 145;
         tx = 2050 + Math.cos(a) * d;
         tz = 2320 + Math.sin(a) * d;
+      } else if (i < 315) {
+        // Riverside & Waterfall forest corridor
+        const side = i % 2 === 0 ? -1 : 1;
+        tz = 980 + rng() * 2200;
+        tx = 2065 + Math.sin(tz * 0.0024) * 165 + Math.cos(tz * 0.0052) * 58 + side * (58 + rng() * 45);
       }
+
       const gy = walkableHeightAt(tx, tz);
-      if (gy < -1.0) continue;
+      if (gy < -0.6 || gy > 72) continue;
+      // Avoid swamp water basin & tunnel corridor
+      if (Math.hypot(tx - SWAMP_SPEC.cx, tz - SWAMP_SPEC.cz) < SWAMP_SPEC.radius * 0.85) continue;
+      if (getTunnelAt(tx, tz)) continue;
+      const roadInfo = getNearestRoadInfo(tx, tz);
+      if (roadInfo.dist < roadInfo.halfWidth + 5.5) continue;
+
       // Avoid clipping buildings
-      const nearBld = this.buildings.some((b) => Math.abs(b.cx - tx) < b.width * 0.72 && Math.abs(b.cz - tz) < b.depth * 0.72);
+      const nearBld = this.buildings.some((b) => Math.abs(b.cx - tx) < b.width * 0.74 && Math.abs(b.cz - tz) < b.depth * 0.74);
       if (nearBld) continue;
 
       addProp({
@@ -541,7 +556,7 @@ export class MapLocationEngine {
         kind: 'tree',
         color: '#15803D',
       });
-      if (i % 45 === 0) {
+      if (i % 48 === 0) {
         const loc = getLocationAt({ x: tx, z: tz });
         lootAnchors.push({ region: loc.region, locationName: loc.name, pos: { x: tx + 4, z: tz }, isIndoor: false, floorIndex: 0 });
       }
@@ -580,16 +595,33 @@ export class MapLocationEngine {
   }
 
   /**
-   * Computes exact walkable surface elevation including terrain, bridges,
-   * multi-story interior floors, and 3D staircase ramps!
+   * Computes exact walkable surface elevation including sculpted 3D terrain,
+   * mountain tunnels, bridges, sloped building doorway ramps, multi-story floors,
+   * and 3D staircase ramps.
    */
   public getWalkableHeightAt(x: number, z: number, currentY?: number): number {
-    let bestY = walkableHeightAt(x, z);
+    let bestY = walkableHeightAt(x, z, currentY);
 
-    const b = this.findBuildingAt(x, z, 2.0);
+    // Check extended margin for front entry ramp of buildings seated on sloped terrain
+    const b = this.findBuildingAt(x, z, 5.2);
     if (!b) return bestY;
 
     const baseFloorY = walkableHeightAt(b.cx, b.cz) + 0.25;
+    const insideFootprint = Math.abs(x - b.cx) <= b.width * 0.5 + 1.2 && Math.abs(z - b.cz) <= b.depth * 0.5 + 1.2;
+
+    if (!insideFootprint) {
+      // Smooth entry ramp right in front of building doorway on hillsides
+      const doorCenterX = b.door.hingeX + b.door.width * 0.5;
+      const distOut = z - b.door.hingeZ;
+      if (Math.abs(x - doorCenterX) <= b.door.width * 0.7 && distOut >= 0 && distOut <= 4.4) {
+        const rampT = 1 - clamp(distOut / 4.4, 0, 1);
+        const outerGround = walkableHeightAt(x, b.door.hingeZ + 4.4, currentY);
+        const rampY = outerGround + (baseFloorY - outerGround) * rampT;
+        return Math.max(bestY, rampY);
+      }
+      return bestY;
+    }
+
     bestY = Math.max(bestY, baseFloorY);
 
     if (b.floors <= 1 || !b.staircase) return bestY;

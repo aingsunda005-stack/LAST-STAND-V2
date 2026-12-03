@@ -11,7 +11,6 @@ import {
   FriendEntry,
   GameModeId,
   LUCK_ROYALE_POOLS,
-  LobbyMapId,
   LuckRoyalePoolId,
   LuckRoyaleReward,
   MatchQueueType,
@@ -356,6 +355,7 @@ function getOrCreateParty(account: PlayerAccountState): PartyRoomState {
         m.rankTier = account.rankTier;
         m.loadout = { ...account.loadout };
       }
+      existing.mapId = 'pulau_nawasena';
       return existing;
     }
   }
@@ -958,10 +958,23 @@ async function startServer(): Promise<void> {
     if (party.leaderId !== acc.playerId) {
       return res.status(403).json({ error: 'Only the party leader can change mode or map' });
     }
-    if (typeof req.body?.mode === 'string') party.mode = req.body.mode as GameModeId;
-    if (typeof req.body?.teamSize === 'string') party.teamSize = req.body.teamSize as TeamSizeId;
-    if (typeof req.body?.queueType === 'string') party.queueType = req.body.queueType as MatchQueueType;
-    if (typeof req.body?.mapId === 'string') party.mapId = req.body.mapId as LobbyMapId;
+    const validModes: GameModeId[] = ['battle_royale', 'clash_squad', 'training_ground', 'custom_room'];
+    const validTeams: TeamSizeId[] = ['solo', 'duo', 'squad'];
+    const validQueues: MatchQueueType[] = ['ranked', 'casual'];
+
+    if (typeof req.body?.mapId === 'string' && req.body.mapId !== 'pulau_nawasena') {
+      return res.status(400).json({ error: 'Only Pulau Nawasena is supported as the 3D battleground map.' });
+    }
+    if (typeof req.body?.mode === 'string' && validModes.includes(req.body.mode as GameModeId)) {
+      party.mode = req.body.mode as GameModeId;
+    }
+    if (typeof req.body?.teamSize === 'string' && validTeams.includes(req.body.teamSize as TeamSizeId)) {
+      party.teamSize = req.body.teamSize as TeamSizeId;
+    }
+    if (typeof req.body?.queueType === 'string' && validQueues.includes(req.body.queueType as MatchQueueType)) {
+      party.queueType = req.body.queueType as MatchQueueType;
+    }
+    party.mapId = 'pulau_nawasena';
 
     broadcastParty(party);
     res.json({ party });
@@ -973,6 +986,7 @@ async function startServer(): Promise<void> {
     if (!acc) return res.status(401).json({ error: 'Unauthorized session' });
 
     const party = getOrCreateParty(acc);
+    party.mapId = 'pulau_nawasena';
     if (party.leaderId !== acc.playerId) {
       return res.status(400).json({ error: 'Only the party leader can start matchmaking' });
     }

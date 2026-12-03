@@ -1,7 +1,7 @@
 export type GameModeId = 'battle_royale' | 'clash_squad' | 'training_ground' | 'custom_room';
 export type TeamSizeId = 'solo' | 'duo' | 'squad';
 export type MatchQueueType = 'ranked' | 'casual';
-export type LobbyMapId = 'pulau_nawasena' | 'bermuda_island' | 'kota_metro' | 'pelabuhan_dock' | 'peg_ridge';
+export type LobbyMapId = 'pulau_nawasena';
 
 export type ShopCategory =
   | 'character'
@@ -213,11 +213,17 @@ export const LOBBY_MAPS: Array<{
   name: string;
   subtitle: string;
   sizeLabel: string;
+  worldType: string;
+  locationsCountLabel: string;
 }> = [
-  { id: 'pulau_nawasena', name: 'Pulau Nawasena', subtitle: '4000m 3D Open World: 12 Locations, City, Harbor, Valley, Peaks & Airport', sizeLabel: '4000m × 4000m' },
-  { id: 'kota_metro', name: 'Nawasena City Sector', subtitle: 'High-density urban towers, hospital, school & avenues', sizeLabel: '1200m × 1200m' },
-  { id: 'pelabuhan_dock', name: 'Black Harbor & Factory', subtitle: 'Cargo ships, cranes, shipping containers & industrial steelworks', sizeLabel: '1400m × 1400m' },
-  { id: 'peg_ridge', name: 'Frost Peak & Echo Ridge', subtitle: 'Elevated alpine mountains, observatory & forest trails', sizeLabel: '1600m × 1600m' },
+  {
+    id: 'pulau_nawasena',
+    name: 'Pulau Nawasena',
+    subtitle: '3D Open World · 12 Major Locations connected across one seamless island: Nawasena City, Black Harbor, Rust Factory, Frost Peak, Echo Ridge, Green Valley, Shadow Forest, Sky Terminal, Crystal Lake, Red Canyon, Iron Base & Sunset Beach.',
+    sizeLabel: '4000m × 4000m',
+    worldType: '3D Open World',
+    locationsCountLabel: '12 Major Locations',
+  },
 ];
 
 export const SHOP_CATALOG: CatalogItem[] = [

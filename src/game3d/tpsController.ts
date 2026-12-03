@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BattleRoyaleEngine, clamp } from '../game/battleRoyaleEngine';
 import { audioFx } from '../game/audioFx';
 import { getLocationAt, MAP_SIZE_METERS, MapLocationEngine } from '../map/mapLocationEngine';
-import { walkableHeightAt } from './terrain3d';
+import { getTerrainNormalAt, walkableHeightAt } from './terrain3d';
 import {
   EquippedWeapon,
   KillFeedItem,
@@ -501,13 +501,26 @@ export class TpsSimulationController {
       }
 
       if (this.activeVehicleId) {
-        // Drive active 3D vehicle
+        // Drive active 3D vehicle with slope torque & tunnel roadbed tracking
         const veh = this.vehicles.find((v) => v.id === this.activeVehicleId);
         if (veh) {
+          const prevY = walkableHeightAt(veh.x, veh.z, this.playerElevation);
+          const normal = getTerrainNormalAt(veh.x, veh.z);
+          const fwdX = -Math.sin(veh.heading);
+          const fwdZ = -Math.cos(veh.heading);
+          // Positive slopeAlongForward means climbing uphill (normal leans backward)
+          const climbGrade = -(fwdX * normal.x + fwdZ * normal.z);
+
           const throttle = -input.moveY; // W = +1 forward, S = -1 reverse
           const steer = -input.moveX;
           if (Math.abs(throttle) > 0.05) {
-            veh.speed = clamp(veh.speed + throttle * veh.accel * clampedDt, -veh.maxSpeed * 0.45, veh.maxSpeed);
+            // Mountain-capable torque with mild realistic grade resistance
+            const gradeAssist = clamp(1 - climbGrade * 0.28, 0.72, 1.18);
+            veh.speed = clamp(
+              veh.speed + throttle * veh.accel * gradeAssist * clampedDt,
+              -veh.maxSpeed * 0.45,
+              veh.maxSpeed,
+            );
           } else {
             veh.speed *= Math.max(0, 1 - clampedDt * 2.8);
           }
@@ -525,8 +538,10 @@ export class TpsSimulationController {
           human.position.x = veh.x;
           human.position.y = veh.z;
           human.headingRadians = Math.atan2(-Math.cos(veh.heading), -Math.sin(veh.heading));
+          this.playerElevation = walkableHeightAt(human.position.x, human.position.y, prevY);
+        } else {
+          this.playerElevation = walkableHeightAt(human.position.x, human.position.y, this.playerElevation);
         }
-        this.playerElevation = walkableHeightAt(human.position.x, human.position.y);
       } else {
         // On-foot 3D TPS movement with stance speed, adrenaline boost, stairs & jump physics
         if (!wasOnGround) {
